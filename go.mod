@@ -1,6 +1,6 @@
 module github.com/aidenappl/RootedGeocoder
 
-go 1.23.4
+go 1.26.12
 
 require (
 	github.com/Masterminds/squirrel v1.5.4

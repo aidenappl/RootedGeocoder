@@ -30,6 +30,12 @@ func main() {
 		log.Println("Successfully connected to the database")
 	}
 
+	gc, err := geocoder.New(env.GeocoderProvider, env.MapboxAccessToken, env.GeoLANURL)
+	if err != nil {
+		log.Fatal("Failed to set up the geocoder:", err)
+	}
+	log.Printf("Geocoding with %s\n", env.GeocoderProvider)
+
 	psql := sq.StatementBuilder.PlaceholderFormat(sq.Dollar)
 
 	query, args, err := psql.Select("COUNT(*)").
@@ -125,19 +131,19 @@ func main() {
 				log.Fatal("Failed to scan result:", err)
 			}
 
-			resp, err := geocoder.GetGeocodedAddress(org)
+			pos, err := gc.Geocode(org)
 			if err != nil {
 				log.Printf("Error geocoding organisation %d (%s): %v\n", org.ID, org.Name, err)
 				continue // Skip to the next organisation if there's an error
 			}
-			if resp == nil {
+			if pos == nil {
 				log.Printf("No geocoded address found for organisation %d (%s)\n", org.ID, org.Name)
 				continue // Skip to the next organisation if no address is found
 			}
 			// Update the organisation with the geocoded address
 			q, a, err := psql.Update("website.organisation_locations l").
-				Set("lat", resp.Features[0].Geometry.Coordinates[1]).
-				Set("lng", resp.Features[0].Geometry.Coordinates[0]).
+				Set("lat", pos.Lat).
+				Set("lng", pos.Lng).
 				Where(sq.Eq{"l.id": org.LocationID}).
 				ToSql()
 			if err != nil {

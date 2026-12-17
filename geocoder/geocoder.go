@@ -1,64 +1,53 @@
+// Package geocoder turns an organisation's address into a position, with
+// Mapbox geocoding v6 or Geo (geo.appleby.cloud, through go-geo).
 package geocoder
 
 import (
-	"encoding/json"
+	"context"
 	"fmt"
-	"io"
-	"net/http"
-	"net/url"
+	"strings"
+	"time"
 
-	"github.com/aidenappl/RootedGeocoder/env"
+	geo "github.com/aidenappl/go-geo"
+
 	"github.com/aidenappl/RootedGeocoder/structs"
 )
 
-func GetGeocodedAddress(organisation structs.Organisation) (*structs.MapboxResponse, error) {
+// GEO_APP is the Geo app name; go-geo reads its key as ROOTED_GEO_API_KEY.
+const GEO_APP = "rooted"
 
-	baseURL := "https://api.mapbox.com/search/geocode/v6/forward"
-	parsedURL, err := url.Parse(baseURL)
-	if err != nil {
-		fmt.Println("Error parsing URL:", err)
-		return nil, err
+// Position is a WGS 84 point.
+type Position struct {
+	Lat float64
+	Lng float64
+}
+
+// Geocoder places one organisation's address.
+type Geocoder interface {
+	Geocode(organisation structs.Organisation) (*Position, error)
+}
+
+// New picks the provider: "mapbox" (needs mapboxToken) or "geo" (reads
+// ROOTED_GEO_API_KEY from the environment, then Keyring; lanURL optional).
+func New(provider, mapboxToken, lanURL string) (Geocoder, error) {
+	switch strings.ToLower(provider) {
+	case "mapbox", "":
+		if mapboxToken == "" {
+			return nil, fmt.Errorf("GEOCODER_PROVIDER=mapbox needs MAPBOX_ACCESS_TOKEN")
+		}
+		return mapboxGeocoder{token: mapboxToken}, nil
+	case "geo":
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		opts := []geo.Option{}
+		if lanURL != "" {
+			opts = append(opts, geo.WithLANURL(lanURL))
+		}
+		c, err := geo.NewFromKeyring(ctx, GEO_APP, opts...)
+		if err != nil {
+			return nil, fmt.Errorf("GEOCODER_PROVIDER=geo: %w", err)
+		}
+		return geoGeocoder{client: c}, nil
 	}
-
-	params := url.Values{}
-	params.Add("q", fmt.Sprintf("%s, %s, %s, %s", organisation.AddressLine1, organisation.City, organisation.State, organisation.ZipCode))
-	params.Add("access_token", env.MapboxAccessToken) // Assuming you have a Mapbox access token in your env package
-
-	parsedURL.RawQuery = params.Encode()
-
-	// 2. Create HTTP Client and Request
-	client := &http.Client{}
-	req, err := http.NewRequest("GET", parsedURL.String(), nil)
-	if err != nil {
-		fmt.Println("Error creating request:", err)
-		return nil, err
-	}
-
-	// 3. Make the Request
-	resp, err := client.Do(req)
-	if err != nil {
-		fmt.Println("Error making request:", err)
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		fmt.Println("Error reading response:", err)
-		return nil, err
-	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("received non-200 response: %s", resp.Status)
-	}
-
-	var mapboxResponse structs.MapboxResponse
-	if err := json.Unmarshal(body, &mapboxResponse); err != nil {
-		fmt.Println("Error unmarshalling response:", err)
-		return nil, err
-	}
-	if len(mapboxResponse.Features) == 0 {
-		return nil, fmt.Errorf("no features found in response for organisation %s", organisation.Name)
-	}
-
-	return &mapboxResponse, nil
+	return nil, fmt.Errorf("unknown GEOCODER_PROVIDER %q (want mapbox or geo)", provider)
 }

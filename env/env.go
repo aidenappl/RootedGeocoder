@@ -6,9 +6,14 @@ import (
 )
 
 var (
-	DBPassword        = getEnvOrPanic("DB_PASSWORD")
-	DBHost            = getEnv("DB_HOST", "localhost")
-	MapboxAccessToken = getEnvOrPanic("MAPBOX_ACCESS_TOKEN")
+	DBPassword = getEnvOrPanic("DB_PASSWORD")
+	DBHost     = getEnv("DB_HOST", "localhost")
+	// GeocoderProvider is "mapbox" (default, needs MAPBOX_ACCESS_TOKEN) or
+	// "geo" (Geo via go-geo, needs ROOTED_GEO_API_KEY in env or Keyring).
+	GeocoderProvider  = getEnv("GEOCODER_PROVIDER", "mapbox")
+	MapboxAccessToken = getEnv("MAPBOX_ACCESS_TOKEN", "")
+	// GeoLANURL is Geo's h2c gRPC address on the LAN (optional).
+	GeoLANURL = getEnv("GEO_LAN_URL", "")
 )
 
 func getEnv(key string, fallback string) string {

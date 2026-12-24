@@ -27,16 +27,17 @@ type Geocoder interface {
 	Geocode(organisation structs.Organisation) (*Position, error)
 }
 
-// New picks the provider: "mapbox" (needs mapboxToken) or "geo" (reads
-// ROOTED_GEO_API_KEY from the environment, then Keyring; lanURL optional).
+// New picks the provider: "geo" (the default when provider is empty; reads
+// ROOTED_GEO_API_KEY from the environment, then Keyring; lanURL optional) or
+// "mapbox" (opt-in fallback, needs mapboxToken).
 func New(provider, mapboxToken, lanURL string) (Geocoder, error) {
 	switch strings.ToLower(provider) {
-	case "mapbox", "":
+	case "mapbox":
 		if mapboxToken == "" {
 			return nil, fmt.Errorf("GEOCODER_PROVIDER=mapbox needs MAPBOX_ACCESS_TOKEN")
 		}
 		return mapboxGeocoder{token: mapboxToken}, nil
-	case "geo":
+	case "geo", "":
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		opts := []geo.Option{}

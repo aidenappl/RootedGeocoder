@@ -1,6 +1,7 @@
 package geocoder
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/aidenappl/RootedGeocoder/structs"
@@ -12,7 +13,6 @@ func TestNew(t *testing.T) {
 		wantErr               bool
 	}{
 		{"mapbox with token", "mapbox", "pk.x", false},
-		{"default is mapbox", "", "pk.x", false},
 		{"mapbox without token", "mapbox", "", true},
 		{"unknown provider", "here", "pk.x", true},
 	}
@@ -23,6 +23,21 @@ func TestNew(t *testing.T) {
 				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
+	}
+}
+
+// An empty provider means Geo: it must never fall back to Mapbox, even with a
+// Mapbox token set. Without a Geo key it fails as the geo provider.
+func TestNewDefaultIsGeo(t *testing.T) {
+	g, err := New("", "pk.x", "")
+	if err != nil {
+		if !strings.Contains(err.Error(), "GEOCODER_PROVIDER=geo") {
+			t.Fatalf("err = %v, want a geo provider error", err)
+		}
+		return
+	}
+	if _, ok := g.(geoGeocoder); !ok {
+		t.Fatalf("got %T, want geoGeocoder", g)
 	}
 }
 
